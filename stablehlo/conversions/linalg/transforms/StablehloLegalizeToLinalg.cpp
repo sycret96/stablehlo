@@ -1028,11 +1028,11 @@ struct RealDynamicSliceConverter final
 
     auto resultType = llvm::cast<RankedTensorType>(
         this->typeConverter->convertType(realDynamicSliceOp.getType()));
-    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    Value zero = arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(0));
     SmallVector<OpFoldResult> offsets, sizes, strides;
     SmallVector<Type, 3> clampType(3, arithType);
     for (auto i : llvm::seq<unsigned>(0, argType.getRank())) {
-      Value dim = arith::ConstantIndexOp::create(rewriter, loc, i);
+      Value dim = arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(i));
       Value start = tensor::ExtractOp::create(rewriter, loc,
                                               adaptor.getStartIndices(), dim);
       Value limit = tensor::ExtractOp::create(rewriter, loc,
@@ -1047,7 +1047,7 @@ struct RealDynamicSliceConverter final
       Value size =
           ShapedType::isDynamic(resultDimSize)
               ? computeSize(loc, start, limit, stride, rewriter)
-              : arith::ConstantIndexOp::create(rewriter, loc, resultDimSize);
+              : arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(resultDimSize));
 
       // We can now convert start to index.
       if (!start.getType().isIndex())
@@ -1358,7 +1358,8 @@ struct ConcatenateConverter final
       rewriter.replaceOp(op, concatOp);
       return success();
     }
-    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    auto indexType = rewriter.getIndexType();
+    Value zero = arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(0));
 
     // Allocate the output tensor with tensor.empty.
     Value result =
@@ -1576,12 +1577,13 @@ struct DynamicSliceConverter final
       Value startIndex =
           extractIndexFromTensor(rewriter, loc, start, originalStartIndexType);
 
-      Value mn = arith::ConstantIndexOp::create(rewriter, loc, 0);
+      auto indexType = rewriter.getIndexType();
+      Value mn = arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(0));
 
       Value mx =
           rewriter.createOrFold<tensor::DimOp>(loc, adaptor.getOperand(), idx);
       mx = rewriter.createOrFold<arith::SubIOp>(
-          loc, mx, arith::ConstantIndexOp::create(rewriter, loc, size));
+          loc, mx, arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(size)));
 
       startIndex = arith::MaxSIOp::create(rewriter, loc, startIndex, mn);
       startIndex = arith::MinSIOp::create(rewriter, loc, startIndex, mx);
@@ -1630,7 +1632,8 @@ struct DynamicUpdateSliceConverter final
     }
 
     SmallVector<OpFoldResult, 3> startIndices;
-    Value zero = arith::ConstantIndexOp::create(rewriter, loc, 0);
+    auto indexType = rewriter.getIndexType();
+    Value zero = arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIndexAttr(0));
     for (auto [idx, start] : llvm::enumerate(adaptor.getStartIndices())) {
       // By stablehlo.DynamicUpdateSlice definition:
       //   `start_indices[i] = clamp(start_indices[i],
@@ -1638,9 +1641,9 @@ struct DynamicUpdateSliceConverter final
       Value startIndex = extractIndexFromTensor(
           rewriter, loc, start,
           cast<ShapedType>(op.getStartIndices()[idx].getType()));
-      Value ub = arith::ConstantIndexOp::create(
-          rewriter, loc,
-          operandType.getDimSize(idx) - updateType.getDimSize(idx));
+      Value ub = arith::ConstantOp::create(
+          rewriter, loc, indexType, rewriter.getIndexAttr(
+              operandType.getDimSize(idx) - updateType.getDimSize(idx)));
 
       startIndex = arith::MaxSIOp::create(rewriter, loc, startIndex, zero);
       startIndex = arith::MinSIOp::create(rewriter, loc, startIndex, ub);
@@ -2166,8 +2169,9 @@ struct SelectAndScatterNoOverlapConverter final
 
     // We compute a unique idx for each element in the window.
     Value computedIdx = linalg::IndexOp::create(b, rank);
+    auto indexType = b.getIndexType();
     for (int i = 1, s = filteredStrides.size(); i < s; ++i) {
-      Value width = arith::ConstantIndexOp::create(b, filteredStrides[i]);
+      Value width = arith::ConstantOp::create(b, b.getLoc(), indexType, b.getIndexAttr(filteredStrides[i]));
       Value idx = linalg::IndexOp::create(b, rank + i);
       computedIdx = arith::MulIOp::create(b, width, computedIdx);
       computedIdx = arith::AddIOp::create(b, computedIdx, idx);
@@ -2261,12 +2265,12 @@ struct SelectAndScatterNoOverlapConverter final
         ValueRange{});
 
     // Compute the index of the tiled region to determine if it was selected.
-    Value id = arith::ConstantIndexOp::create(b, 0);
+    Value id = arith::ConstantOp::create(b, b.getLoc(), indexType, b.getIndexAttr(0));
     int64_t dim = 0;
     for (int i = 0, s = strides.size(); i < s; ++i) {
       if (strides[i] > 1) {
         Value idx = linalg::IndexOp::create(b, ++dim);
-        Value tileSz = arith::ConstantIndexOp::create(b, strides[i]);
+        Value tileSz = arith::ConstantOp::create(b, b.getLoc(), indexType, b.getIndexAttr(strides[i]));
         id = arith::MulIOp::create(b, id, tileSz);
         id = arith::AddIOp::create(b, id, idx);
       }

@@ -654,15 +654,16 @@ struct ReduceWindowOpConversion final
                               .getValues<int64_t>()[i];
           // let j = i * stride
           // output[i] = reduce( input[j, j + window_size * dilation) )
-          Value offset = arith::ConstantIndexOp::create(
-              rewriter, loc, fakeWindowShapes[i] * dilation);
+          auto indexType = rewriter.getIndexType();
+          Value offset = arith::ConstantOp::create(
+              rewriter, loc, indexType, rewriter.getIntegerAttr(indexType, fakeWindowShapes[i] * dilation));
           dimSize = arith::SubIOp::create(rewriter, loc, dimSize, offset);
           dimSize = arith::DivUIOp::create(
               rewriter, loc, dimSize,
-              arith::ConstantIndexOp::create(rewriter, loc, stride));
+              arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIntegerAttr(indexType, stride)));
           dimSize = arith::AddIOp::create(
               rewriter, loc, dimSize,
-              arith::ConstantIndexOp::create(rewriter, loc, 1));
+              arith::ConstantOp::create(rewriter, loc, indexType, rewriter.getIntegerAttr(indexType, 1)));
           resultDynamicDims.push_back(dimSize);
         }
       }

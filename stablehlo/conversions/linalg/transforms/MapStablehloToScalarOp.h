@@ -496,8 +496,8 @@ inline Value mapStablehloOpToStdScalarOp<stablehlo::ReducePrecisionOp>(
   expBitsMask = ((expBitsMask << srcExponentBits) - 1) << srcMantissaBits;
 
   auto createConstant = [&](const APInt& v) {
-    return arith::ConstantIntOp::create(b, intType, v.getZExtValue())
-        .getResult();
+    auto attr = b.getIntegerAttr(intType, v);
+    return arith::ConstantOp::create(b, b.getLoc(), intType, attr).getResult();
   };
 
   Value xAbsBits =
@@ -516,8 +516,8 @@ inline Value mapStablehloOpToStdScalarOp<stablehlo::ReducePrecisionOp>(
     // mantissa bit is 1.
     APInt baseRoundingBias = lastMantissaBitMask.lshr(1) - 1;
 
-    Value mantissaDiff = arith::ConstantIntOp::create(
-        b, intType, srcMantissaBits - destMantissaBits);
+    Value mantissaDiff = arith::ConstantOp::create(
+        b, b.getLoc(), intType, b.getIntegerAttr(intType, srcMantissaBits - destMantissaBits));
     Value highestMantissaMaskVal = createConstant(lastMantissaBitMask);
     Value baseRoundingBiasVal = createConstant(baseRoundingBias);
     Value xLastMantissaBit = arith::ShRUIOp::create(
@@ -1058,12 +1058,13 @@ inline Value mapStablehloOpToStdScalarOp<stablehlo::PowOp>(
   Value zero = arith::ConstantOp::create(lb, lb.getIntegerAttr(resultType, 0));
   Value one = arith::ConstantOp::create(lb, lb.getIntegerAttr(resultType, 1));
   Value two = arith::ConstantOp::create(lb, lb.getIntegerAttr(resultType, 2));
-  Value step = arith::ConstantIndexOp::create(lb, 1);
-  Value lowerBound = arith::ConstantIndexOp::create(lb, 0);
+  auto indexType = lb.getIndexType();
+  Value step = arith::ConstantOp::create(lb, indexType, lb.getIndexAttr(1));
+  Value lowerBound = arith::ConstantOp::create(lb, indexType, lb.getIndexAttr(0));
   // Everything else would overflow for any exponent > 1, as 2^64
   // is the larget possible exponent for a 64-bit integer, and
   // that's 1 << 6.
-  Value upperBound = arith::ConstantIndexOp::create(lb, 6);
+  Value upperBound = arith::ConstantOp::create(lb, indexType, lb.getIndexAttr(6));
   auto originalBase = adaptor.getLhs();
   auto originalExponent = adaptor.getRhs();
 

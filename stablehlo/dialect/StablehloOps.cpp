@@ -1180,8 +1180,11 @@ namespace {
 void getSliceSizeValues(GatherOp* gather, OpBuilder& builder, Location loc,
                         ValueRange operands,
                         SmallVectorImpl<Value>& sliceSizes) {
-  for (int64_t val : gather->getSliceSizes())
-    sliceSizes.push_back(arith::ConstantIndexOp::create(builder, loc, val));
+  for (int64_t val : gather->getSliceSizes()) {
+    auto indexType = builder.getIndexType();
+    auto attr = builder.getIntegerAttr(indexType, val);
+    sliceSizes.push_back(arith::ConstantOp::create(builder, loc, indexType, attr));
+  }
 }
 
 void getSliceSizeValues(DynamicGatherOp* /*dGather*/, OpBuilder& builder,
@@ -1191,7 +1194,9 @@ void getSliceSizeValues(DynamicGatherOp* /*dGather*/, OpBuilder& builder,
   Value sliceSizes = adaptor.getSliceSizes();
   auto sliceSizesTy = cast<ShapedType>(sliceSizes.getType());
   for (int64_t i = 0; i < sliceSizesTy.getDimSize(0); ++i) {
-    Value idx = arith::ConstantIndexOp::create(builder, loc, i);
+    auto indexType = builder.getIndexType();
+    auto attr = builder.getIntegerAttr(indexType, i);
+    Value idx = arith::ConstantOp::create(builder, loc, indexType, attr);
     sliceSizeValues.push_back(
         tensor::ExtractOp::create(builder, loc, sliceSizes, idx));
   }
@@ -1806,8 +1811,11 @@ LogicalResult BroadcastOp::reifyReturnTypeShapes(
   SmallVector<Value, 4> shapeValues;
 
   // Collect the broadcast sizes.
-  for (const auto& size : getBroadcastSizes())
-    shapeValues.push_back(arith::ConstantIndexOp::create(builder, loc, size));
+  auto indexType = builder.getIndexType();
+  for (const auto& size : getBroadcastSizes()) {
+    auto attr = builder.getIntegerAttr(indexType, size);
+    shapeValues.push_back(arith::ConstantOp::create(builder, loc, indexType, attr));
+  }
 
   // Collect the operand sizes.
   for (auto index : llvm::seq<int64_t>(0, operandType.getRank()))
@@ -2166,11 +2174,12 @@ LogicalResult RealDynamicSliceOp::reifyReturnTypeShapes(
   shapeValues.reserve(operandType.getRank());
   Type shapeScalarType =
       cast<ShapedType>(startIndices.getType()).getElementType();
-  Value one = arith::ConstantIndexOp::create(builder, loc, 1);
+  auto indexType = builder.getIndexType();
+  Value one = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1));
   one = maybeCastTo(builder, loc, one, shapeScalarType);
   for (const auto& element : llvm::enumerate(operandType.getShape())) {
     Value offset =
-        arith::ConstantIndexOp::create(builder, loc, element.index());
+        arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, element.index()));
     Value valueStart =
         tensor::ExtractOp::create(builder, loc, startIndices, offset);
     Value valueLimit =
@@ -2634,14 +2643,15 @@ LogicalResult PadOp::reifyReturnTypeShapes(
   auto padLow = adaptor.getEdgePaddingLow();
   auto padInterior = adaptor.getInteriorPadding();
 
-  Value one = arith::ConstantIndexOp::create(builder, loc, 1).getResult();
-  Value zero = arith::ConstantIndexOp::create(builder, loc, 0).getResult();
+  auto indexType = builder.getIndexType();
+  Value one = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1)).getResult();
+  Value zero = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 0)).getResult();
 
   llvm::SmallVector<Value> dimensions;
   dimensions.reserve(operandTy.getRank());
   for (int i = 0, s = operandTy.getRank(); i < s; ++i) {
     Value padEdge =
-        arith::ConstantIndexOp::create(builder, loc, padHigh[i] + padLow[i]);
+        arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, padHigh[i] + padLow[i]));
 
     // First we grab the initial interior size.
     Value dim = tensor::DimOp::create(builder, loc, operand, i).getResult();
@@ -2649,7 +2659,7 @@ LogicalResult PadOp::reifyReturnTypeShapes(
     // Compute the interior of the tensor and determine padding size.
     if (padInterior[i] > 0) {
       Value padInter =
-          arith::ConstantIndexOp::create(builder, loc, padInterior[i])
+          arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, padInterior[i]))
               .getResult();
       Value interior =
           arith::SubIOp::create(builder, loc, dim, one).getResult();
@@ -2700,15 +2710,16 @@ LogicalResult DynamicPadOp::reifyReturnTypeShapes(
     return maybeCastTo(builder, loc, v, shapeScalarType);
   };
 
+  auto indexType = builder.getIndexType();
   Value zero =
-      toShapeScalarType(arith::ConstantIndexOp::create(builder, loc, 0));
+      toShapeScalarType(arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 0)));
   Value one =
-      toShapeScalarType(arith::ConstantIndexOp::create(builder, loc, 1));
+      toShapeScalarType(arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1)));
 
   for (int idx : llvm::seq<int>(0, operandType.getShape().size())) {
     Value valueDim =
         toShapeScalarType(tensor::DimOp::create(builder, loc, operand, idx));
-    Value offset = arith::ConstantIndexOp::create(builder, loc, idx);
+    Value offset = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, idx));
     Value valueLow =
         tensor::ExtractOp::create(builder, loc, edgePaddingLow, offset);
     Value valueHigh =

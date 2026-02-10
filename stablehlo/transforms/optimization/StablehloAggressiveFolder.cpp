@@ -166,12 +166,12 @@ TypedAttr foldUnaryOpIntOrFloat(Type resultType, TypedAttr operand,
   Type elemTy = getElementTypeOrSelf(operand);
 
   Attribute res;
-  if (isa<IntegerType>(elemTy))
-    res = constFoldUnaryOp<IntegerAttr, IntegerAttr::ValueType, void,
-                           IntResultType>(operand, folder);
-  if (isa<FloatType>(elemTy))
-    res = constFoldUnaryOp<FloatAttr, FloatAttr::ValueType, void,
-                           FloatResultType>(operand, folder);
+  if (isa<IntegerType>(elemTy)) {
+    res = constFoldUnaryOp<IntegerAttr, IntegerAttr::ValueType, void>(ArrayRef<Attribute>{operand}, folder);
+  }
+  if (isa<FloatType>(elemTy)) {
+    res = constFoldUnaryOp<FloatAttr, FloatAttr::ValueType, void>(ArrayRef<Attribute>{operand}, folder);
+  }
   if (res) return cast<TypedAttr>(res);
 
   return nullptr;
@@ -208,12 +208,22 @@ TypedAttr foldBinaryOpIntOrFloat(Type resultType, TypedAttr lhs, TypedAttr rhs,
   Type elemTy = getElementTypeOrSelf(lhs);
 
   Attribute res;
-  if (isa<IntegerType>(elemTy))
-    res = constFoldBinaryOp<IntegerAttr, IntegerAttr::ValueType, void,
-                            IntResultType>(operands, resultType, folder);
-  if (isa<FloatType>(elemTy))
-    res = constFoldBinaryOp<FloatAttr, FloatAttr::ValueType, void,
-                            FloatResultType>(operands, resultType, folder);
+  // For comparison operations that always return boolean (integer),
+  // we need to use a special approach since the functor returns APInt
+  // regardless of input type
+  if constexpr (std::is_same_v<IntResultType, mlir::IntegerAttr> && 
+                std::is_same_v<FloatResultType, mlir::IntegerAttr>) {
+    // Always use IntegerAttr for comparison operations
+    res = constFoldBinaryOp<mlir::IntegerAttr, mlir::IntegerAttr::ValueType, void>(operands, folder);
+  } else {
+    // For other operations, use the appropriate type based on input
+    if (isa<mlir::IntegerType>(elemTy)) {
+      res = constFoldBinaryOp<mlir::IntegerAttr, mlir::IntegerAttr::ValueType, void>(operands, folder);
+    }
+    if (isa<mlir::FloatType>(elemTy)) {
+      res = constFoldBinaryOp<mlir::FloatAttr, mlir::FloatAttr::ValueType, void>(operands, folder);
+    }
+  }
   if (res) return cast<TypedAttr>(res);
 
   return nullptr;

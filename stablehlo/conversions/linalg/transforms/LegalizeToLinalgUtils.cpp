@@ -105,7 +105,12 @@ Value getEmptyTensorFor(OpBuilder& b, Location loc, ShapedType resultType,
       if (en.value() != ShapedType::kDynamic) continue;
       sizes.push_back(tensor::ExtractOp::create(
           b, loc, reifiedShapes[0],
-          ValueRange{arith::ConstantIndexOp::create(b, loc, en.index())}));
+          ValueRange{[&]() {
+            auto indexType = b.getIndexType();
+            auto attr = b.getIntegerAttr(indexType, en.index());
+            return arith::ConstantOp::create(b, loc, indexType, attr);
+          }()}));
+
     }
   }
   return isSparse ? getEmptySparseTensor(b, loc, resultType, sizes)

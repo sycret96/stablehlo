@@ -204,9 +204,10 @@ std::pair<Value, Value> extractKey32(OpBuilder& builder, Location loc,
   IntegerType i32Ty = builder.getIntegerType(32);
   IntegerType i64Ty = builder.getIntegerType(64);
 
+  auto indexType = builder.getIndexType();
   if (storeTy.getDimSize(0) == 4 && storeETy.isInteger(32)) {
-    Value idx0 = arith::ConstantIndexOp::create(builder, loc, 0);
-    Value idx1 = arith::ConstantIndexOp::create(builder, loc, 1);
+    Value idx0 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 0));
+    Value idx1 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1));
     Value key0 = tensor::ExtractOp::create(builder, loc, store, idx0);
     Value key1 = tensor::ExtractOp::create(builder, loc, store, idx1);
     key0 = arith::BitcastOp::create(builder, loc, i32Ty, key0);
@@ -215,7 +216,7 @@ std::pair<Value, Value> extractKey32(OpBuilder& builder, Location loc,
   }
 
   if (storeTy.getDimSize(0) == 2 && storeETy.isInteger(64)) {
-    Value idx1 = arith::ConstantIndexOp::create(builder, loc, 0);
+    Value idx1 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 0));
     Value state = tensor::ExtractOp::create(builder, loc, store, idx1);
     Value cast = arith::BitcastOp::create(builder, loc, i64Ty, state);
     auto pair = splitI64(ArithOpBuilder(builder, loc, cast));
@@ -224,7 +225,7 @@ std::pair<Value, Value> extractKey32(OpBuilder& builder, Location loc,
 
   // TODO(#14859): Properly handle 128-bit storage keys.
   if (storeTy.getDimSize(0) == 3 && storeETy.isInteger(64)) {
-    Value idx1 = arith::ConstantIndexOp::create(builder, loc, 0);
+    Value idx1 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 0));
     Value state = tensor::ExtractOp::create(builder, loc, store, idx1);
     Value cast = arith::BitcastOp::create(builder, loc, i64Ty, state);
     auto pair = splitI64(ArithOpBuilder(builder, loc, cast));
@@ -241,9 +242,10 @@ Value extractState64(OpBuilder& builder, Location loc, Value store) {
 
   Type storeETy = storeTy.getElementType();
   IntegerType i64Ty = builder.getIntegerType(64);
+  auto indexType = builder.getIndexType();
 
   if (storeTy.getDimSize(0) == 2 && storeETy.isInteger(64)) {
-    Value idx1 = arith::ConstantIndexOp::create(builder, loc, 1);
+    Value idx1 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1));
     Value state = tensor::ExtractOp::create(builder, loc, store, idx1);
     Value cast = arith::BitcastOp::create(builder, loc, i64Ty, state);
     return cast;
@@ -251,15 +253,15 @@ Value extractState64(OpBuilder& builder, Location loc, Value store) {
 
   // TODO(#14859): Properly handle 128-bit storage keys.
   if (storeTy.getDimSize(0) == 3 && storeETy.isInteger(64)) {
-    Value idx1 = arith::ConstantIndexOp::create(builder, loc, 1);
+    Value idx1 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 1));
     Value state = tensor::ExtractOp::create(builder, loc, store, idx1);
     Value cast = arith::BitcastOp::create(builder, loc, i64Ty, state);
     return cast;
   }
 
   if (storeTy.getDimSize(0) == 4 && storeETy.isInteger(32)) {
-    Value idx2 = arith::ConstantIndexOp::create(builder, loc, 2);
-    Value idx3 = arith::ConstantIndexOp::create(builder, loc, 3);
+    Value idx2 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 2));
+    Value idx3 = arith::ConstantOp::create(builder, loc, indexType, builder.getIntegerAttr(indexType, 3));
 
     Value low = tensor::ExtractOp::create(builder, loc, store, idx2);
     Value high = tensor::ExtractOp::create(builder, loc, store, idx3);
@@ -278,9 +280,10 @@ Value setState64(OpBuilder& b, Location loc, Value store, Value state) {
 
   Type storeETy = storeTy.getElementType();
 
+  auto indexType = b.getIndexType();
   if (storeTy.getDimSize(0) == 2 && storeETy.isInteger(64)) {
     state = arith::BitcastOp::create(b, loc, storeETy, state);
-    Value idx1 = arith::ConstantIndexOp::create(b, loc, 1);
+    Value idx1 = arith::ConstantOp::create(b, loc, indexType, b.getIntegerAttr(indexType, 1));
     return tensor::InsertOp::create(b, loc, storeTy, state, store,
                                     ValueRange{idx1});
   }
@@ -288,14 +291,14 @@ Value setState64(OpBuilder& b, Location loc, Value store, Value state) {
   // TODO(#14859): Properly handle 128-bit storage keys.
   if (storeTy.getDimSize(0) == 3 && storeETy.isInteger(64)) {
     state = arith::BitcastOp::create(b, loc, storeETy, state);
-    Value idx1 = arith::ConstantIndexOp::create(b, loc, 1);
+    Value idx1 = arith::ConstantOp::create(b, loc, indexType, b.getIntegerAttr(indexType, 1));
     return tensor::InsertOp::create(b, loc, storeTy, state, store,
                                     ValueRange{idx1});
   }
 
   if (storeTy.getDimSize(0) == 4 && storeETy.isInteger(32)) {
-    Value idx2 = arith::ConstantIndexOp::create(b, loc, 2);
-    Value idx3 = arith::ConstantIndexOp::create(b, loc, 3);
+    Value idx2 = arith::ConstantOp::create(b, loc, indexType, b.getIntegerAttr(indexType, 2));
+    Value idx3 = arith::ConstantOp::create(b, loc, indexType, b.getIntegerAttr(indexType, 3));
     std::pair<ArithOpBuilder, ArithOpBuilder> states =
         splitI64(ArithOpBuilder(b, loc, state));
     Value state0 =
