@@ -17,7 +17,6 @@ limitations under the License.
 #define STABLEHLO_BUILDER_MLIRBUILDER_H_
 
 #include <functional>
-#include <source_location>
 #include <string>
 #include <utility>
 

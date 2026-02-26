@@ -495,14 +495,21 @@ struct FoldUnaryOpPattern : public FoldOpRewritePattern<OpType> {
   struct FoldDispatch {
     bool isSignedInt = false;
 
+    template <typename T>
+    static auto hasEvaluateOp(int) -> decltype(std::declval<Impl>().EvaluateOp(std::declval<T>()), std::true_type());
+    template <typename T>
+    static std::false_type hasEvaluateOp(...);
+
+    template <typename T>
+    static constexpr bool hasEvaluateOpV = decltype(hasEvaluateOp<T>(0))::value;
+
     std::optional<APInt> operator()(APInt operand) const {
-      if constexpr (fold_unary::DirectFolderExists<Impl, APInt>::value) {
+      if constexpr (hasEvaluateOpV<APInt>) {
         // Fold as a signedness-agnostic `APInt`.
-        return FoldIfImplemented<APInt>(operand);
-      } else if constexpr (fold_unary::DirectFolderExists<Impl,
-                                                          APSInt>::value) {
+        return Impl::EvaluateOp(operand);
+      } else if constexpr (hasEvaluateOpV<APSInt>) {
         // Fold as a signedness-aware `APSInt`.
-        return FoldIfImplemented<APSInt>(
+        return Impl::EvaluateOp(
             APSInt(std::move(operand), /*isUnsigned=*/!isSignedInt));
       } else {
         // Fold as a C++ primitive of type `int64_t` or `uint64_t`.
@@ -512,9 +519,9 @@ struct FoldUnaryOpPattern : public FoldOpRewritePattern<OpType> {
     }
 
     std::optional<APFloat> operator()(APFloat operand) const {
-      if constexpr (fold_unary::DirectFolderExists<Impl, APFloat>::value) {
+      if constexpr (hasEvaluateOpV<APFloat>) {
         // Fold as an `APFloat`.
-        return FoldIfImplemented<APFloat>(operand);
+        return Impl::EvaluateOp(operand);
       } else {
         // Fold as a `double`.
         return FoldAsDouble(operand);
